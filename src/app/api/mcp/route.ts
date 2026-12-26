@@ -15,8 +15,8 @@ import { getDb } from "@/lib/db";
  * can be rotated without changing the login. Excluded from the auth middleware.
  *
  * Exposes the same tool list Joseph (the in-app assistant) uses — four read
- * tools plus five write tools (create_contact, create_deal, update_deal_stage,
- * log_touchpoint, create_follow_up). Both consumers share one source of truth
+ * tools plus six write tools (create_contact, create_deal, update_deal_stage,
+ * reassign_deal_contact, log_touchpoint, create_follow_up). Both consumers share one source of truth
  * (ASSISTANT_TOOLS in @/lib/assistant) so a tool added there reaches both.
  */
 

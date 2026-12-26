@@ -8,6 +8,7 @@ import {
   contactCreateSchema,
   dealCreateSchema,
   dealStageSchema,
+  dealReassignSchema,
   touchpointCreateSchema,
   followUpCreateSchema,
 } from "@/lib/schemas";
@@ -161,6 +162,22 @@ export const ASSISTANT_TOOLS = [
           lost_reason: { type: "string", description: "Only used when to_stage is 'lost'." },
         },
         required: ["deal_id", "to_stage"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "reassign_deal_contact",
+      description:
+        "Move a deal from its current contact to another existing contact in the same business. Stage, value and history are unchanged; touchpoints and follow-ups already logged stay with the original contact. Find the deal_id with get_deals and the new contact_id with get_contacts first.",
+      parameters: {
+        type: "object",
+        properties: {
+          deal_id: { type: "string", description: "ID of an existing deal, from get_deals" },
+          contact_id: { type: "string", description: "ID of the contact to move the deal to, from get_contacts" },
+        },
+        required: ["deal_id", "contact_id"],
       },
     },
   },
@@ -431,6 +448,34 @@ export async function runAssistantTool(
     return { ok: true, from_stage: deal.stage, to_stage: data.to_stage };
   }
 
+  if (name === "reassign_deal_contact") {
+    const parsed = dealReassignSchema.safeParse(args);
+    if (!parsed.success) throw new Error(zodIssues(parsed.error));
+    const data = parsed.data;
+
+    const deal = await db
+      .prepare("SELECT id, contact_id, brand FROM deals WHERE id = ?")
+      .bind(data.deal_id)
+      .first<{ id: string; contact_id: string; brand: string }>();
+    if (!deal) throw new Error("Deal not found");
+    const contact = await db
+      .prepare("SELECT id, brand FROM contacts WHERE id = ?")
+      .bind(data.contact_id)
+      .first<{ id: string; brand: string }>();
+    if (!contact) throw new Error("Contact not found");
+    if (deal.contact_id === contact.id) return { ok: true, unchanged: true };
+    // A deal's stream only exists within its brand, so it can't follow a contact to another one.
+    if (deal.brand !== contact.brand) {
+      throw new Error(`Contact belongs to ${contact.brand} but the deal belongs to ${deal.brand}`);
+    }
+
+    await db
+      .prepare("UPDATE deals SET contact_id = ?, updated_at = ? WHERE id = ?")
+      .bind(contact.id, nowISO(), deal.id)
+      .run();
+    return { ok: true, from_contact_id: deal.contact_id, to_contact_id: contact.id };
+  }
+
   if (name === "log_touchpoint") {
     const parsed = touchpointCreateSchema.safeParse(args);
     if (!parsed.success) throw new Error(zodIssues(parsed.error));
@@ -479,7 +524,7 @@ ${brands}
 Today's date (Singapore): ${todaySG()}.
 The user is currently viewing: ${brandViewLabel(activeBrand)}. Default tool calls to this view unless they ask about another business or the whole group.
 
-You have tools over live CRM data: read tools (contacts, deals, follow-ups, snapshot) and write tools (create_contact, create_deal, update_deal_stage, log_touchpoint, create_follow_up). Always call read tools before answering questions about contacts, deals, follow-ups, revenue or pipeline — never invent data. All money values are whole SGD.
+You have tools over live CRM data: read tools (contacts, deals, follow-ups, snapshot) and write tools (create_contact, create_deal, update_deal_stage, reassign_deal_contact, log_touchpoint, create_follow_up). Always call read tools before answering questions about contacts, deals, follow-ups, revenue or pipeline — never invent data. All money values are whole SGD.
 
 Only use a write tool when the user has clearly asked for that change (e.g. "mark this deal as won", "log that I called her", "add a follow-up for Tuesday") — never create or change a record speculatively while just answering a question. For update_deal_stage and anything referencing an existing contact or deal, look it up with get_contacts/get_deals first to get its id; if more than one plausible match exists, ask which one before writing. After a write, confirm in one line what changed.
 

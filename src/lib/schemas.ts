@@ -48,6 +48,11 @@ export const dealStageSchema = z.object({
   lost_reason: z.string().trim().max(1000).optional(),
 });
 
+export const dealReassignSchema = z.object({
+  deal_id: z.string().min(1),
+  contact_id: z.string().min(1),
+});
+
 export const touchpointCreateSchema = z.object({
   contact_id: z.string().min(1),
   deal_id: z.string().nullish(),
