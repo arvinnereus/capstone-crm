@@ -14,10 +14,13 @@ import { getDb } from "@/lib/db";
  * Auth is a bearer token (MCP_TOKEN), separate from the app's Basic Auth so it
  * can be rotated without changing the login. Excluded from the auth middleware.
  *
- * Read-only: it exposes exactly the four tools Joseph uses, nothing that writes.
+ * Exposes the same tool list Joseph (the in-app assistant) uses — four read
+ * tools plus six write tools (create_contact, create_deal, update_deal_stage,
+ * reassign_deal_contact, log_touchpoint, create_follow_up). Both consumers share one source of truth
+ * (ASSISTANT_TOOLS in @/lib/assistant) so a tool added there reaches both.
  */
 
-const SERVER_INFO = { name: "capstone-crm", version: "1.0.0" };
+const SERVER_INFO = { name: "capstone-crm", version: "2.0.0" };
 const SUPPORTED_PROTOCOLS = ["2026-07-28", "2025-06-18", "2025-03-26", "2024-11-05"];
 const FALLBACK_PROTOCOL = "2025-06-18";
 
@@ -118,9 +121,12 @@ async function handle(msg: RpcRequest): Promise<RpcResponse | null> {
         capabilities: { tools: { listChanged: false } },
         serverInfo: SERVER_INFO,
         instructions:
-          "Live read-only access to the Capstone Command Center CRM, covering three businesses: " +
+          "Live read/write access to the Capstone Command Center CRM, covering three businesses: " +
           "Capstone Consulting, Hatch Studio and Capstone AI Lab. Pass `brand` as consulting, hatch, " +
-          "ailab, or group (all three) — it defaults to group. Money is returned in whole SGD.",
+          "ailab, or group (all three) — it defaults to group. Money is in whole SGD everywhere, " +
+          "including write tool arguments (value_sgd, final_value_sgd) — never pass cents. " +
+          "Look up a contact_id or deal_id with get_contacts/get_deals before any write tool that needs one. " +
+          "Only write when the user has explicitly asked for that change.",
       },
     };
   }
